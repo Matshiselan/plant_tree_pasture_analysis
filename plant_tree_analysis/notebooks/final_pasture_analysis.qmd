@@ -1,0 +1,867 @@
+---
+title: "Pasture Analysis: Grass and Tree analysis"
+format:
+  docx:
+    fig-height: 10
+    fig-width: 10
+editor: 
+  markdown: 
+    wrap: 72
+editor_options: 
+  chunk_output_type: console
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE
+)
+```
+
+```{r}
+# ==============================================================================
+# 0. SETUP & DATA LOADING
+# ==============================================================================
+library(tidyverse) 
+library(readxl) 
+library(janitor)
+library(vegan)
+library(ggrepel)
+library(patchwork)
+
+# --- Load and Clean Grass Data ---
+grass_df <- readxl::read_xlsx(here::here('data/raw/Copy of Beaver Grass Species Data.xlsx')) |>
+  dplyr::mutate(Species = str_to_sentence(Species))
+
+palatability <- readxl::read_xlsx(here::here('data/raw/Copy of Beaver Grass Species Data.xlsx'), 
+                                  sheet = 2, skip=1) |>
+  janitor::clean_names() |>
+  dplyr::select(species, palatability_category) |>
+  dplyr::rename(Species = species) |>
+  dplyr::mutate(Species = str_to_sentence(Species))
+
+# Join palatability to the main grass dataset
+grass_df <- grass_df |>
+  dplyr::left_join(palatability, by = 'Species')
+
+# --- Load and Clean Tree Data ---
+# Note: You have several manual corrections here. Ensure these are documented in your methods.
+trees_df <- readxl::read_xlsx(here::here('data/raw/Copy of Beaver Browse Tree Data.xlsx')) |>
+  dplyr::mutate(Species = str_to_sentence(Species)) |>
+  dplyr::mutate(
+    Species = ifelse(Species == 'Edy', 'Edi', Species),
+    Species = ifelse(Species == 'Gfi', 'Gfl', Species),
+    Species = ifelse(Species == 'Aje', 'Age', Species),
+    Species = ifelse(Species == 'Pdi', 'Edi', Species),
+    Species = ifelse(Species == 'Rty', 'Rpy', Species)
+  )
+
+tree_palatability <- readxl::read_xlsx(here::here('data/raw/Copy of Beaver Browse Tree Data.xlsx'), 
+  sheet = 2, skip=1) |>
+  janitor::clean_names() |>
+  dplyr::select(species, palatability_category) |>
+  dplyr::rename(Species = species) |>
+  dplyr::mutate(Species = str_to_sentence(Species)) |>
+  dplyr::mutate(
+    Species = ifelse(Species == 'Edy', 'Edi', Species),
+    Species = ifelse(Species == 'Gfi', 'Gfl', Species),
+    Species = ifelse(Species == 'Aje', 'Age', Species),
+    Species = ifelse(Species == 'Pdi', 'Edi', Species),
+    Species = ifelse(Species == 'Rty', 'Rpy', Species)
+  )
+
+trees_df <- trees_df |>
+  dplyr::left_join(tree_palatability, by = 'Species')
+
+# ==============================================================================
+# 1. EXPLORATORY DATA ANALYSIS (EDA) - PALATABILITY STACKED BARS
+# ==============================================================================
+# We use 'position = "fill"' to look at the *proportion* of palatability categories, 
+# not just raw counts. This standardizes for varying sample sizes across transects.
+
+grass_clean <- grass_df |>
+  dplyr::mutate(Distance_num = parse_number(Distance_m)) |>
+  dplyr::mutate(
+    palatability_category = dplyr::case_when(
+      Species == 'Hp' ~ 'p',
+      Species %in% c("Cd", "Cv", "Hf", "Si") ~ "p",
+      Species %in% c("Cp", "Spi") ~ "up",
+      Species %in% c("Dm", "Pm", "Um") ~ "hp",
+      .default = palatability_category
+    )
+  )
+
+trees_clean <- trees_df |> 
+  dplyr::mutate(Distance_num = parse_number(Distance)) |> # FIXED: renamed to Distance_num for consistency
+  dplyr::mutate(
+    palatability_category = dplyr::case_when(
+      Species %in% c("Age", "Are", "Edi") ~ "up",
+      Species == "Lca" ~ "p",
+      .default = palatability_category
+    )
+  ) |> 
+  rename(Soil_type = 'Soil type')
+
+# Grass Bar Plot
+grass_soils <- grass_clean %>%
+  dplyr::filter(!is.na(palatability_category)) %>%
+  ggplot(aes(x = factor(Distance_num), fill = palatability_category)) +
+  geom_bar(position = "fill", color = "white", linewidth = 0.2) +
+  facet_wrap(~Soil_type) +
+  scale_y_continuous(labels = scales::percent) +
+  scale_fill_manual(
+    values = c("hp" = "#009E73", "p" = "#E69F00", "up" = "#D55E00"),
+    labels = c("hp" = "High Palatability", "p" = "Palatable", "up" = "Unpalatable")
+  ) +
+  labs(
+    title = "A. Grass Palatability by Distance Across Soil Types",
+    x = "Distance (m)", y = "Proportion of Observations", fill = "Category"
+  ) +
+  theme_classic(base_size = 12)
+
+
+# ==============================================================================
+# 0. SETUP & DATA LOADING
+# ==============================================================================
+library(tidyverse) 
+library(readxl) 
+library(janitor)
+library(vegan)
+library(ggrepel)
+library(patchwork)
+
+
+
+# Tree Bar Plot
+trees_soils <- trees_clean %>%
+  ggplot(aes(x = factor(Distance_num), fill = palatability_category)) +
+  geom_bar(position = "fill", color = "white", linewidth = 0.2) +
+  facet_wrap(~Soil_type) +
+  scale_y_continuous(labels = scales::percent) +
+  scale_fill_manual(
+    values = c("hp" = "#009E73", "p" = "#E69F00", "up" = "#D55E00"),
+    labels = c("hp" = "High Palatability", "p" = "Palatable", "up" = "Unpalatable")
+  ) +
+  labs(
+    title = "B. Trees Palatability by Distance Across Soil Types", 
+    x = "Distance (m)", y = "Proportion of Observations", fill = "Category"
+  ) + 
+  theme_classic(base_size = 12)
+
+# Combine using patchwork
+p_palatability <- patchwork::wrap_plots(grass_soils / trees_soils) + 
+  plot_layout(guides = "collect")
+# print(p_palatability) 
+
+print(p_palatability)
+```
+
+Exploratory analysis (Figure X) revealed clear shifts in vegetation
+palatability. For grasses, the proportion of highly palatable (hp)
+species appears to increase with distance from the homestead,
+particularly on Basalt soils. Conversely, tree communities show a high
+dominance of highly palatable species across all distances, though the
+proportion of unpalatable (up) trees fluctuates.
+
+```{r, echo=FALSE}
+# ==============================================================================
+# 2. EXPLORATORY DATA ANALYSIS - HEATMAPS (COMMUNITY MATRIX)
+# ==============================================================================
+# Heatmaps are excellent for showing raw relative abundances before ordination.
+# We filter to the top 10 species to prevent visual clutter.
+
+# # --- Grass Heatmap ---
+# top_spp <- grass_clean %>%
+#   dplyr::count(Species, sort = TRUE) %>%
+#   dplyr::slice_head(n = 10) %>%
+#   dplyr::pull(Species)
+# 
+# heatmap_df <- grass_clean %>%
+#   dplyr::mutate(
+#     Species_grp = dplyr::if_else(Species %in% top_spp, 
+#                                  Species, "Other species"),
+#     Transect_ID = paste0(Block, "-T", Transect, "\n", 
+#                          Distance_num, " m\n", Soil_type)
+#   ) %>%
+#   dplyr::count(Transect_ID, Species_grp) %>%
+#   tidyr::complete(Transect_ID, Species_grp, fill = list(n = 0)) %>%
+#   dplyr::group_by(Transect_ID) %>%
+#   dplyr::mutate(pct = n / sum(n)) %>%
+#   dplyr::ungroup()
+# 
+# grass_heatmap <- ggplot(heatmap_df, aes(x = Transect_ID, 
+#                                         y = reorder(Species_grp, pct), 
+#                                         fill = pct)) +
+#   geom_tile(color = "white", linewidth = 0.6) +
+#   geom_text(aes(label = scales::percent(pct, accuracy = 0.1), 
+#                 color = ifelse(pct > 0.45, "white", "black")), 
+#             size = 3.2, show.legend = FALSE) +
+#   scale_color_identity() +
+#   scale_fill_gradient(low = "#F7FCF5", high = "#009E73", 
+#                       labels = scales::percent) +
+#   labs(title = "A. Grass Species Relative Abundance", x = NULL, 
+#        y = "Grass Species", fill = "Abundance") +
+#   theme_classic(base_size = 11) +
+#   theme(axis.text.x = element_text(size = 9.5, lineheight = 0.95), 
+#         axis.line = element_blank(), axis.ticks = element_blank())
+# 
+# # --- Tree Heatmap ---
+# tree_top_spp <- trees_clean %>% names()
+#   dplyr::count(Species, sort = TRUE) %>%
+#   dplyr::slice_head(n = 10) %>%
+#   dplyr::pull(Species)
+# 
+# tree_heatmap_df <- trees_clean %>%
+#   dplyr::mutate(
+#     Species_grp = dplyr::if_else(Species %in% tree_top_spp, 
+#                                  Species, "Other species"),
+#     Transect_ID = paste0(Block, "-T", Transect, "\n", 
+#                          Distance_num, " m\n", Soil_type)
+#   ) %>%
+#   dplyr::count(Transect_ID, Species_grp) %>%
+#   tidyr::complete(Transect_ID, Species_grp, fill = list(n = 0)) %>%
+#   dplyr::group_by(Transect_ID) %>%
+#   dplyr::mutate(pct = n / sum(n)) %>%
+#   dplyr::ungroup()
+# 
+# trees_heatmap <- ggplot(tree_heatmap_df, aes(x = Transect_ID, 
+#                                              y = reorder(Species_grp, pct), 
+#                                              fill = pct)) +
+#   geom_tile(color = "white", linewidth = 0.6) +
+#   geom_text(aes(label = scales::percent(pct, accuracy = 0.1), 
+#                 color = ifelse(pct > 0.45, "white", "black")), 
+#             size = 3.2, show.legend = FALSE) +
+#   scale_color_identity() +
+#   scale_fill_gradient(low = "#F7FCF5", high = "#009E73", 
+#                       labels = scales::percent) +
+#   labs(title = "B. Trees Species Relative Abundance", 
+#        x = NULL, y = "Trees Species", fill = "Abundance") +
+#   theme_classic(base_size = 11) +
+#   theme(axis.text.x = element_text(size = 9.5, lineheight = 0.95), 
+#         axis.line = element_blank(), axis.ticks = element_blank())
+# 
+# p_heatmaps <- patchwork::wrap_plots(grass_heatmap / trees_heatmap)
+# print(p_heatmaps)
+```
+
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(patchwork)
+library(scales)
+
+grass_prep <- grass_clean %>%
+  mutate(
+    Transect_ID = paste0(Block, "-T", Transect, "\n",
+                         Distance_num, " m\n", Soil_type),
+    palatability_category = factor(palatability_category, levels = c("hp", "p", "up"))
+  )
+
+# 1. Transect-level Shannon diversity across full species composition
+div_df <- grass_prep %>%
+  count(Transect_ID, Species, name = "n_sp") %>%
+  group_by(Transect_ID) %>%
+  mutate(p = n_sp / sum(n_sp)) %>%
+  summarise(
+    shannon_H = -sum(p * log(p)),
+    .groups = "drop"
+  )
+
+# 2. Top 10 species + palatability lookup
+top_spp <- grass_prep %>%
+  count(Species, sort = TRUE) %>%
+  slice_head(n = 10) %>%
+  pull(Species)
+
+spp_pal_df <- grass_prep %>%
+  filter(Species %in% top_spp) %>%
+  distinct(Species, palatability_category)
+
+# Order species by palatability_category (hp, p, up, then Other), then mean abundance
+heatmap_df <- grass_prep %>%
+  mutate(Species_grp = if_else(Species %in% top_spp, Species, "Other species")) %>%
+  count(Transect_ID, Species_grp, name = "n") %>%
+  complete(Transect_ID, Species_grp, fill = list(n = 0)) %>%
+  group_by(Transect_ID) %>%
+  mutate(pct = n / sum(n)) %>%
+  ungroup() %>%
+  left_join(spp_pal_df, by = c("Species_grp" = "Species")) %>%
+  mutate(
+    pal_grp = if_else(Species_grp == "Other species",
+                      "Other",
+                      as.character(palatability_category)),
+    pal_grp = factor(pal_grp, levels = c("hp", "p", "up", "Other"))
+  )
+
+row_order <- heatmap_df %>%
+  group_by(Species_grp, pal_grp) %>%
+  summarise(mean_pct = mean(pct), .groups = "drop") %>%
+  arrange(pal_grp, desc(mean_pct)) %>%
+  pull(Species_grp)
+
+heatmap_df <- heatmap_df %>%
+  mutate(Species_grp = factor(Species_grp, levels = rev(row_order)))
+
+transect_levels <- levels(factor(heatmap_df$Transect_ID))
+div_df <- div_df %>%
+  mutate(Transect_ID = factor(Transect_ID, levels = transect_levels))
+
+pal_colors <- c(
+  "hp"    = "#1b9e77",
+  "p"     = "#e6ab02",
+  "up"    = "#d95f02",
+  "Other" = "grey75"
+)
+
+# Top panel: Transect Shannon diversity
+p_div <- ggplot(div_df, aes(x = Transect_ID, y = shannon_H)) +
+  geom_col(fill = "#4C72B0", width = 0.65) +
+  geom_text(aes(label = sprintf("%.2f", shannon_H)), vjust = -0.35, size = 3) +
+  labs(title = "A. Grass Species Relative Abundance & Diversity",
+       x = NULL, y = "Shannon H'") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.22))) +
+  theme_classic(base_size = 11) +
+  theme(
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+    axis.line.x = element_blank(),
+    plot.margin = margin(b = 2)
+  )
+
+# Left strip: palatability_category
+p_pal <- ggplot(distinct(heatmap_df, Species_grp, pal_grp),
+                aes(x = 1, y = Species_grp, fill = pal_grp)) +
+  geom_tile(color = "white", linewidth = 0.6) +
+  scale_fill_manual(
+    values = pal_colors,
+    name = "Palatability",
+    labels = c("hp" = "Highly Palatable (hp)",
+               "p"  = "Palatable (p)",
+               "up" = "Unpalatable (up)",
+               "Other" = "Other")
+  ) +
+  labs(x = NULL, y = "Grass Species") +
+  theme_void(base_size = 11) +
+  theme(
+    axis.text.y = element_text(size = 10, hjust = 1, margin = margin(r = 4)),
+    axis.title.y = element_text(angle = 90, margin = margin(r = 6)),
+    legend.position = "right"
+  )
+
+# Main heatmap: Relative abundance (%)
+p_heat <- ggplot(heatmap_df, aes(x = Transect_ID, y = Species_grp, fill = pct)) +
+  geom_tile(color = "white", linewidth = 0.6) +
+  geom_text(aes(label = percent(pct, accuracy = 0.1),
+                color = ifelse(pct > 0.45, "white", "black")),
+            size = 3.0, show.legend = FALSE) +
+  scale_color_identity() +
+  scale_fill_gradient(low = "#F7FCF5", high = "#009E73",
+                      labels = percent, name = "Abundance") +
+  labs(x = NULL, y = NULL) +
+  theme_classic(base_size = 11) +
+  theme(
+    axis.text.x = element_text(size = 9.5, lineheight = 0.95),
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    axis.line = element_blank(),
+    axis.ticks.x = element_blank(),
+    plot.margin = margin(t = 2)
+  )
+
+# Assemble layout
+spacer <- plot_spacer()
+combined_grass <- (spacer + p_div + plot_layout(widths = c(0.12, 1))) /
+  (p_pal + p_heat + plot_layout(widths = c(0.12, 1))) +
+  plot_layout(heights = c(0.28, 1), guides = "collect")
+
+combined_grass
+```
+
+
+
+### Trees
+
+```{r}
+
+trees_prep <- trees_clean %>%
+  mutate(
+    Transect_ID = paste0(Block, "-T", Transect, "\n",
+                         Distance_num, " m\n", Soil_type),
+    palatability_category = factor(palatability_category, levels = c("hp", "p", "up"))
+  )
+
+# 1. Transect-level Shannon diversity across full tree species composition
+div_trees_df <- trees_prep %>%
+  count(Transect_ID, Species, name = "n_sp") %>%
+  group_by(Transect_ID) %>%
+  mutate(p = n_sp / sum(n_sp)) %>%
+  summarise(
+    shannon_H = -sum(p * log(p)),
+    .groups = "drop"
+  )
+
+# 2. Top 10 tree species + palatability lookup
+top_trees_spp <- trees_prep %>%
+  count(Species, sort = TRUE) %>%
+  slice_head(n = 10) %>%
+  pull(Species)
+
+trees_spp_pal_df <- trees_prep %>%
+  filter(Species %in% top_trees_spp) %>%
+  distinct(Species, palatability_category)
+
+# Order species by palatability_category (hp, p, up, then Other), then mean abundance
+heatmap_trees_df <- trees_prep %>%
+  mutate(Species_grp = if_else(Species %in% top_trees_spp, Species, "Other species")) %>%
+  count(Transect_ID, Species_grp, name = "n") %>%
+  complete(Transect_ID, Species_grp, fill = list(n = 0)) %>%
+  group_by(Transect_ID) %>%
+  mutate(pct = n / sum(n)) %>%
+  ungroup() %>%
+  left_join(trees_spp_pal_df, by = c("Species_grp" = "Species")) %>%
+  mutate(
+    pal_grp = if_else(Species_grp == "Other species",
+                      "Other",
+                      as.character(palatability_category)),
+    pal_grp = factor(pal_grp, levels = c("hp", "p", "up", "Other"))
+  )
+
+tree_row_order <- heatmap_trees_df %>%
+  group_by(Species_grp, pal_grp) %>%
+  summarise(mean_pct = mean(pct), .groups = "drop") %>%
+  arrange(pal_grp, desc(mean_pct)) %>%
+  pull(Species_grp)
+
+heatmap_trees_df <- heatmap_trees_df %>%
+  mutate(Species_grp = factor(Species_grp, levels = rev(tree_row_order)))
+
+# Preserve transect order (e.g., by Distance_num / Block / Transect from trees_prep)
+tree_transect_levels <- trees_prep %>%
+  distinct(Block, Transect, Distance_num, Transect_ID) %>%
+  arrange(Distance_num, Block, Transect) %>%
+  pull(Transect_ID)
+
+heatmap_trees_df <- heatmap_trees_df %>%
+  mutate(Transect_ID = factor(Transect_ID, levels = tree_transect_levels))
+
+div_trees_df <- div_trees_df %>%
+  mutate(Transect_ID = factor(Transect_ID, levels = tree_transect_levels))
+
+pal_colors <- c(
+  "hp"    = "#1b9e77",
+  "p"     = "#e6ab02",
+  "up"    = "#d95f02",
+  "Other" = "grey75"
+)
+
+# Top panel: Transect Shannon diversity
+p_div_trees <- ggplot(div_trees_df, aes(x = Transect_ID, y = shannon_H)) +
+  geom_col(fill = "#4C72B0", width = 0.65) +
+  geom_text(aes(label = sprintf("%.2f", shannon_H)), vjust = -0.35, size = 3) +
+  labs(title = "B. Tree Species Relative Abundance & Diversity",
+       x = NULL, y = "Shannon H'") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.22))) +
+  theme_classic(base_size = 11) +
+  theme(
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+    axis.line.x = element_blank(),
+    plot.margin = margin(b = 2)
+  )
+
+# Left strip: palatability_category
+p_pal_trees <- ggplot(distinct(heatmap_trees_df, Species_grp, pal_grp),
+                      aes(x = 1, y = Species_grp, fill = pal_grp)) +
+  geom_tile(color = "white", linewidth = 0.6) +
+  scale_fill_manual(
+    values = pal_colors,
+    name = "Palatability",
+    labels = c("hp" = "Highly Palatable (hp)",
+               "p"  = "Palatable (p)",
+               "up" = "Unpalatable (up)",
+               "Other" = "Other")
+  ) +
+  labs(x = NULL, y = "Tree Species") +
+  theme_void(base_size = 11) +
+  theme(
+    axis.text.y = element_text(size = 10, hjust = 1, margin = margin(r = 4)),
+    axis.title.y = element_text(angle = 90, margin = margin(r = 6)),
+    legend.position = "right"
+  )
+
+# Main heatmap: Relative abundance (%)
+p_heat_trees <- ggplot(heatmap_trees_df, aes(x = Transect_ID, y = Species_grp, fill = pct)) +
+  geom_tile(color = "white", linewidth = 0.6) +
+  geom_text(aes(label = percent(pct, accuracy = 0.1),
+                color = ifelse(pct > 0.45, "white", "black")),
+            size = 3.0, show.legend = FALSE) +
+  scale_color_identity() +
+  scale_fill_gradient(low = "#F7FCF5", high = "#009E73",
+                      labels = percent, name = "Abundance") +
+  labs(x = NULL, y = NULL) +
+  theme_classic(base_size = 11) +
+  theme(
+    axis.text.x = element_text(size = 9.5, lineheight = 0.95),
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    axis.line = element_blank(),
+    axis.ticks.x = element_blank(),
+    plot.margin = margin(t = 2)
+  )
+
+# Assemble layout
+spacer <- plot_spacer()
+combined_trees <- (spacer + p_div_trees + plot_layout(widths = c(0.12, 1))) /
+  (p_pal_trees + p_heat_trees + plot_layout(widths = c(0.12, 1))) +
+  plot_layout(heights = c(0.28, 1), guides = "collect")
+
+combined_trees
+```
+
+
+
+
+```{r}
+# ==============================================================================
+# 3. MULTIVARIATE ANALYSIS: HELLINGER PCA
+# ==============================================================================
+# We use Hellinger transformation to handle the "double-zero" problem in 
+# community data (where a species is absent in both sites, it shouldn't count as similarity).
+# This allows us to safely use Euclidean-based PCA on species relative abundances.
+
+# --- 3a. Grass PCA ---
+species_matrix_df <- grass_clean %>%
+  dplyr::count(Block, Soil_type, Distance_num, Transect, Species) %>%
+  dplyr::group_by(Block, Soil_type, Distance_num, Transect) %>%
+  dplyr::mutate(rel_abund = n / sum(n)) %>%
+  dplyr::ungroup() %>%
+  dplyr::select(-n) %>%
+  tidyr::pivot_wider(names_from = Species, 
+                     values_from = rel_abund, values_fill = 0)
+
+meta_df <- species_matrix_df %>%
+  dplyr::select(Block, Soil_type, Distance_num, Transect) %>%
+  dplyr::mutate(
+    Site_Label = paste0(Distance_num, "m (", Soil_type, ")"),
+    Transect_ID = paste0(Block, "-T", Transect)
+  )
+
+comm_matrix <- species_matrix_df %>%
+  dplyr::select(-Block, -Soil_type, -Distance_num, -Transect) %>%
+  as.matrix()
+
+# Run Hellinger PCA
+comm_hell <- vegan::decostand(comm_matrix, method = "hellinger")
+pca_res <- vegan::rda(comm_hell)
+var_exp <- round(100 * eigenvals(pca_res) / sum(eigenvals(pca_res)), 1)
+
+# Extract Scores
+site_scores <- as.data.frame(vegan::scores(pca_res, 
+                                           display = "sites", scaling = 2)) %>%
+  dplyr::bind_cols(meta_df)
+
+# We only plot the top 6 species with the longest vectors (most influential)
+spp_scores <- as.data.frame(vegan::scores(pca_res, 
+                                          display = "species", scaling = 2)) %>%
+  dplyr::mutate(Species = rownames(.), vec_len = sqrt(PC1^2 + PC2^2)) %>%
+  dplyr::slice_max(order_by = vec_len, n = 6)
+
+# Plot Grass PCA
+pca_grass_plot <- ggplot() +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey75") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey75") +
+  geom_point(data = site_scores, aes(x = PC1, y = PC2, 
+                                     color = Site_Label, 
+                                     shape = Soil_type), size = 4.5) +
+  ggrepel::geom_text_repel(data = site_scores, 
+                           aes(x = PC1, y = PC2, label = Transect_ID, 
+                               color = Site_Label), size = 3.8, 
+                           box.padding = 0.45, show.legend = FALSE) +
+  geom_segment(data = spp_scores, aes(x = 0, y = 0, 
+                                      xend = PC1 * 0.85, 
+                                      yend = PC2 * 0.85), 
+               arrow = arrow(length = unit(0.22, "cm")), 
+               color = "grey30", linewidth = 0.7) +
+  ggrepel::geom_text_repel(data = spp_scores, 
+                           aes(x = PC1 * 0.90, y = PC2 * 0.90, 
+                               label = Species), color = "black", 
+                           fontface = "italic", size = 4, box.padding = 0.35) +
+  scale_color_manual(values = c("#009E73", "#E69F00", "#D55E00")) +
+  labs(title = "A. PCA of Grass Communities", 
+       x = paste0("PC1 (", var_exp[1], "% variance)"), 
+       y = paste0("PC2 (", var_exp[2], "% variance)"), 
+       color = "Site (Dist & Soil)", shape = "Soil Type") +
+  theme_classic(base_size = 12) + theme(legend.position = "right")
+
+# --- 3b. Tree PCA ---
+# [Repeat the same process for trees_clean]
+trees_matrix_df <- trees_clean %>%
+  dplyr::count(Block, Soil_type, Distance_num, Transect, Species) %>%
+  dplyr::group_by(Block, Soil_type, Distance_num, Transect) %>%
+  dplyr::mutate(rel_abund = n / sum(n)) %>%
+  dplyr::ungroup() %>%
+  dplyr::select(-n) %>%
+  tidyr::pivot_wider(names_from = Species, values_from = rel_abund, 
+                     values_fill = 0)
+
+trees_meta_df <- trees_matrix_df %>%
+  dplyr::select(Block, Soil_type, Distance_num, Transect) %>%
+  dplyr::mutate(
+    Site_Label = paste0(Distance_num, "m (", Soil_type, ")"), # FIXED MISSING QUOTE HERE
+    Transect_ID = paste0(Block, "-T", Transect)
+  )
+
+trees_comm_matrix <- trees_matrix_df %>%
+  dplyr::select(-Block, -Soil_type, -Distance_num, -Transect) %>%
+  as.matrix()
+
+trees_comm_hell <- vegan::decostand(trees_comm_matrix, method = "hellinger")
+trees_pca_res <- vegan::rda(trees_comm_hell)
+trees_var_exp <- round(100 * eigenvals(trees_pca_res) / sum(eigenvals(trees_pca_res)), 1)
+
+trees_site_scores <- as.data.frame(vegan::scores(trees_pca_res, 
+                                                 display = "sites", 
+                                                 scaling = 2)) %>%
+  dplyr::bind_cols(trees_meta_df)
+
+trees_spp_scores <- as.data.frame(vegan::scores(trees_pca_res, display = "species", scaling = 2)) %>%
+  dplyr::mutate(Species = rownames(.), vec_len = sqrt(PC1^2 + PC2^2)) %>%
+  dplyr::slice_max(order_by = vec_len, n = 6)
+
+pca_trees_plot <- ggplot() +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey75") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey75") +
+  geom_point(data = trees_site_scores, aes(x = PC1, y = PC2, 
+                                           color = Site_Label, 
+                                           shape = Soil_type), size = 4.5) +
+  ggrepel::geom_text_repel(data = trees_site_scores, aes(x = PC1, y = PC2, 
+                                                         label = Transect_ID, 
+                                                         color = Site_Label), 
+                           size = 3.8, box.padding = 0.45, show.legend = FALSE) +
+  geom_segment(data = trees_spp_scores, aes(x = 0, y = 0, xend = PC1 * 0.85, 
+                                            yend = PC2 * 0.85), 
+               arrow = arrow(length = unit(0.22, "cm")), 
+               color = "grey30", linewidth = 0.7) +
+  ggrepel::geom_text_repel(data = trees_spp_scores, 
+                           aes(x = PC1 * 0.90, y = PC2 * 0.90, 
+                               label = Species), color = "black", 
+                           fontface = "italic", size = 4, box.padding = 0.35) +
+  scale_color_manual(values = c("#009E73", "#E69F00", "#D55E00")) +
+  labs(title = "B. PCA of Trees Communities", 
+       x = paste0("PC1 (", trees_var_exp[1], "% variance)"), 
+       y = paste0("PC2 (", trees_var_exp[2], "% variance)"), 
+       color = "Site (Dist & Soil)", shape = "Soil Type") +
+  theme_classic(base_size = 12) + theme(legend.position = "right")
+
+p_pca <- patchwork::wrap_plots(pca_grass_plot / pca_trees_plot)
+print(p_pca)
+```
+
+Hellinger-transformed PCA revealed strong spatial structuring in both
+vegetation types. For grasses (Figure ZA), PC1 explained 82.3% of the
+variance, strongly separating the 600m transects (driven by species Hf)
+from the 1800m transects (driven by species Cp). For trees (Figure ZB),
+PC1 explained 71.1% of the variance, demonstrating clear compositional
+shifts across the landscape.
+
+```{r}
+
+# ==============================================================================
+# DEFINE A REUSABLE DIAGNOSTICS FUNCTION
+# ==============================================================================
+# This function takes a PCA object and the Hellinger-transformed matrix, 
+# runs all 4 diagnostics, and returns a list of plots and tables.
+# ==============================================================================
+run_pca_diagnostics <- function(pca_model, hell_matrix, meta_data, dataset_name) {
+  
+  # --- 1. Broken-Stick Test ---
+  eig_vals <- vegan::eigenvals(pca_model)
+  scree_df <- data.frame(
+    Axis = factor(paste0("PC", 1:length(eig_vals)), 
+                  levels = paste0("PC", 1:length(eig_vals))),
+    Eigenvalue = round(eig_vals, 4),
+    Variance_Pct = round(100 * eig_vals / sum(eig_vals), 1),
+    Broken_Stick_Pct = round(100 * vegan::bstick(pca_model) / sum(eig_vals), 1)
+  ) %>%
+    dplyr::mutate(Meaningful = ifelse(Variance_Pct > Broken_Stick_Pct, "Yes", 
+                                      "No"))
+  
+  # Plot: Scree Plot with Broken Stick overlay
+  p_scree <- ggplot(scree_df, aes(x = Axis)) +
+    geom_col(aes(y = Variance_Pct, fill = Meaningful), color = "black", 
+             alpha = 0.8) +
+    geom_line(aes(y = Broken_Stick_Pct, group = 1), color = "red", 
+              linewidth = 1, linetype = "dashed") +
+    geom_point(aes(y = Broken_Stick_Pct), color = "red", size = 3) +
+    scale_fill_manual(values = c("Yes" = "#009E73", "No" = "grey70")) +
+    labs(title = paste0(dataset_name, ": Broken-Stick Test"),
+         subtitle = "Bars = Actual variance; Red dashed = Random expectation",
+         y = "Variance Explained (%)", x = "Principal Component", 
+         fill = "Above Random?") +
+    theme_classic(base_size = 12) +
+    theme(legend.position = "bottom")
+  
+  # --- 2. Distance Preservation ---
+  true_dist <- dist(hell_matrix, method = "euclidean")
+  pca_2d_coords <- vegan::scores(pca_model, display = "sites", 
+                                 choices = c(1, 2), scaling = 1)
+  plot_dist <- dist(pca_2d_coords, method = "euclidean")
+  fit_cor <- cor(true_dist, plot_dist)
+  
+  dist_df <- data.frame(
+    True_Distance = as.numeric(true_dist),
+    Plot_Distance = as.numeric(plot_dist)
+  )
+  
+  # Plot: True distance vs 2D distance
+  p_dist <- ggplot(dist_df, aes(x = True_Distance, y = Plot_Distance)) +
+    geom_point(color = "#E69F00", size = 3, alpha = 0.7) +
+    geom_smooth(method = "lm", color = "black", se = FALSE, 
+                linetype = "dashed") +
+    labs(title = paste0(dataset_name, ": 2D Ordination Fit"),
+         subtitle = paste0("Pearson r = ", round(fit_cor, 3), 
+                           " (Ideal > 0.90)"),
+         x = "True Hellinger Distance", y = "2D PCA Plot Distance") +
+    theme_classic(base_size = 12)
+  
+  # --- 3. Top Species Loadings ---
+  loadings_df <- as.data.frame(vegan::scores(pca_model, display = "species", 
+                                             scaling = 1)) %>%
+    dplyr::mutate(Species = rownames(.)) %>%
+    dplyr::arrange(desc(abs(PC1))) %>%
+    dplyr::slice_head(n = 8)
+  
+  # Plot: Top species loadings on PC1
+  p_loadings <- ggplot(loadings_df, aes(x = reorder(Species, PC1), 
+                                        y = PC1, fill = PC1 > 0)) +
+    geom_col(color = "black", alpha = 0.8) +
+    coord_flip() +
+    scale_fill_manual(values = c("TRUE" = "#009E73", "FALSE" = "#D55E00")) +
+    labs(title = paste0(dataset_name, ": Top Species Loadings on PC1"),
+         subtitle = "Positive = Associated with right side of plot; Negative = Left side",
+         x = "Species", y = "Loading Score on PC1", fill = "Direction") +
+    theme_classic(base_size = 12) +
+    theme(legend.position = "none")
+  
+  # --- 4. Sampling Effort ---
+  effort_df <- meta_data %>%
+    dplyr::count(Block, Soil_type, Distance_num, Transect, 
+                 name = "Total_Observations") %>%
+    dplyr::mutate(Transect_ID = paste0(Block, "-T", Transect))
+  
+  # Plot: Sampling effort
+  p_effort <- ggplot(effort_df, aes(x = Transect_ID, y = Total_Observations, 
+                                    fill = Soil_type)) +
+    geom_col(color = "black") +
+    scale_fill_brewer(palette = "Set2") +
+    labs(title = paste0(dataset_name, ": Sampling Effort"),
+         x = "Transect ID", y = "Total Observations") +
+    theme_classic(base_size = 12) +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  
+  # Return everything as a list
+  return(list(
+    table_scree = scree_df,
+    table_loadings = loadings_df,
+    table_effort = effort_df,
+    plot_scree = p_scree,
+    plot_dist = p_dist,
+    plot_loadings = p_loadings,
+    plot_effort = p_effort
+  ))
+}
+
+# ==============================================================================
+# EXECUTE DIAGNOSTICS FOR GRASS
+# ==============================================================================
+grass_diag <- run_pca_diagnostics(pca_res, comm_hell, meta_df, "Grass")
+
+# Print Tables to Console
+cat("\n=== GRASS: BROKEN-STICK TEST ===\n"); print(grass_diag$table_scree)
+cat("\n=== GRASS: TOP SPECIES LOADINGS ON PC1 ===\n"); print(grass_diag$table_loadings)
+cat("\n=== GRASS: SAMPLING EFFORT ===\n"); print(grass_diag$table_effort)
+
+# Combine Grass Diagnostic Plots for viewing/saving
+p_grass_diag_combined <- (grass_diag$plot_scree | grass_diag$plot_dist) / 
+                         (grass_diag$plot_loadings | grass_diag$plot_effort)
+print(p_grass_diag_combined)
+
+# ==============================================================================
+# EXECUTE DIAGNOSTICS FOR TREES
+# ==============================================================================
+trees_diag <- run_pca_diagnostics(trees_pca_res, trees_comm_hell, trees_meta_df, 
+                                  "Trees")
+
+# Print Tables to Console
+cat("\n=== TREES: BROKEN-STICK TEST ===\n"); print(trees_diag$table_scree)
+cat("\n=== TREES: TOP SPECIES LOADINGS ON PC1 ===\n"); print(trees_diag$table_loadings)
+cat("\n=== TREES: SAMPLING EFFORT ===\n"); print(trees_diag$table_effort)
+
+# Combine Tree Diagnostic Plots for viewing/saving
+p_trees_diag_combined <- (trees_diag$plot_scree | trees_diag$plot_dist) / 
+                         (trees_diag$plot_loadings | trees_diag$plot_effort)
+print(p_trees_diag_combined)
+
+# ==============================================================================
+# SAVE FOR PAPER (High Resolution)
+# ==============================================================================
+ggsave("Diagnostics_Grass.png", p_grass_diag_combined, width = 12, height = 10, 
+       dpi = 300)
+
+ggsave("Diagnostics_Trees.png", p_trees_diag_combined, width = 12, height = 10, 
+       dpi = 300)
+```
+
+Diagnostics confirmed the validity of our ordination. The broken-stick
+model indicated that only PC1 was statistically meaningful for the grass
+community (82.3% variance vs. 45.7% expected by chance), while PC2
+represented noise. Distance preservation was extremely high (r =
+0.9936), confirming the 2D PCA accurately reflects multidimensional
+community distances. Sampling effort was highly consistent across all
+transects (\~36,000 to 51,000 hits).
+
+## Report
+
+We investigated grass and tree communities across a landscape
+characterized by a grazing gradient (distance from homestead: 600m,
+1200m, 1800m) and varying soil types (Basalt, Vertisol). Because
+distance is perfectly confounded with block and soil type due to
+landscape topology, traditional mixed models were not viable due to
+restricted degrees of freedom (N=6). Therefore, we utilized multivariate
+ordination to analyze community-level shifts.
+
+The question that arises is: How do the taxonomic composition and
+functional palatability of grass and tree communities shift along a
+distance-from-homestead gradient and across differing soil types?
+
+Multivariate analysis using Hellinger-transformed PCA revealed a
+pronounced compositional gradient. For grasses, PC1 explained 82.3% of
+the variance, strongly separating near-homestead sites from distant
+sites. This shift is primarily driven by a decline in species like Hf
+(associated with 600m) and an increase in Cp at 1800m. Tree communities
+also exhibited strong spatial structuring (PC1 = 71.1% variance).
+Palatability proportions visually shifted across the gradient, though
+broken-stick analysis confirmed only PC1 represented true ecological
+signal, while PC2 represented statistical noise. The high correlation (r
+= 0.99) between true community distance and 2D plot distance confirms
+the ordination accurately represents the data.
+
+Based on these findings, we recommend the following for rangeland
+management:
+
+- Targeted Monitoring: Focus conservation efforts on maintaining the
+  distinct grass assemblages found at 1800m, which appear to harbor
+  higher diversity and different palatability profiles than the heavily
+  utilized 600m zone.
+- Soil-Specific Management: Because soil type is tightly coupled with
+  distance in this landscape, grazing management strategies should be
+  tailored specifically to Basalt vs. Vertisol areas to prevent
+  localized degradation.
+- Future Research: Subsequent studies should decouple distance from soil
+  type by establishing transects that cross soil boundaries at the same
+  distance from the homestead to isolate the exact driver of these
+  community shifts.
