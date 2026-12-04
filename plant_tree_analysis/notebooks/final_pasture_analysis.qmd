@@ -20,6 +20,9 @@ knitr::opts_chunk$set(
 )
 ```
 
+
+## Data Cleaning
+
 ```{r}
 # ==============================================================================
 # 0. SETUP & DATA LOADING
@@ -165,87 +168,6 @@ particularly on Basalt soils. Conversely, tree communities show a high
 dominance of highly palatable species across all distances, though the
 proportion of unpalatable (up) trees fluctuates.
 
-```{r, echo=FALSE}
-# ==============================================================================
-# 2. EXPLORATORY DATA ANALYSIS - HEATMAPS (COMMUNITY MATRIX)
-# ==============================================================================
-# Heatmaps are excellent for showing raw relative abundances before ordination.
-# We filter to the top 10 species to prevent visual clutter.
-
-# # --- Grass Heatmap ---
-# top_spp <- grass_clean %>%
-#   dplyr::count(Species, sort = TRUE) %>%
-#   dplyr::slice_head(n = 10) %>%
-#   dplyr::pull(Species)
-# 
-# heatmap_df <- grass_clean %>%
-#   dplyr::mutate(
-#     Species_grp = dplyr::if_else(Species %in% top_spp, 
-#                                  Species, "Other species"),
-#     Transect_ID = paste0(Block, "-T", Transect, "\n", 
-#                          Distance_num, " m\n", Soil_type)
-#   ) %>%
-#   dplyr::count(Transect_ID, Species_grp) %>%
-#   tidyr::complete(Transect_ID, Species_grp, fill = list(n = 0)) %>%
-#   dplyr::group_by(Transect_ID) %>%
-#   dplyr::mutate(pct = n / sum(n)) %>%
-#   dplyr::ungroup()
-# 
-# grass_heatmap <- ggplot(heatmap_df, aes(x = Transect_ID, 
-#                                         y = reorder(Species_grp, pct), 
-#                                         fill = pct)) +
-#   geom_tile(color = "white", linewidth = 0.6) +
-#   geom_text(aes(label = scales::percent(pct, accuracy = 0.1), 
-#                 color = ifelse(pct > 0.45, "white", "black")), 
-#             size = 3.2, show.legend = FALSE) +
-#   scale_color_identity() +
-#   scale_fill_gradient(low = "#F7FCF5", high = "#009E73", 
-#                       labels = scales::percent) +
-#   labs(title = "A. Grass Species Relative Abundance", x = NULL, 
-#        y = "Grass Species", fill = "Abundance") +
-#   theme_classic(base_size = 11) +
-#   theme(axis.text.x = element_text(size = 9.5, lineheight = 0.95), 
-#         axis.line = element_blank(), axis.ticks = element_blank())
-# 
-# # --- Tree Heatmap ---
-# tree_top_spp <- trees_clean %>% names()
-#   dplyr::count(Species, sort = TRUE) %>%
-#   dplyr::slice_head(n = 10) %>%
-#   dplyr::pull(Species)
-# 
-# tree_heatmap_df <- trees_clean %>%
-#   dplyr::mutate(
-#     Species_grp = dplyr::if_else(Species %in% tree_top_spp, 
-#                                  Species, "Other species"),
-#     Transect_ID = paste0(Block, "-T", Transect, "\n", 
-#                          Distance_num, " m\n", Soil_type)
-#   ) %>%
-#   dplyr::count(Transect_ID, Species_grp) %>%
-#   tidyr::complete(Transect_ID, Species_grp, fill = list(n = 0)) %>%
-#   dplyr::group_by(Transect_ID) %>%
-#   dplyr::mutate(pct = n / sum(n)) %>%
-#   dplyr::ungroup()
-# 
-# trees_heatmap <- ggplot(tree_heatmap_df, aes(x = Transect_ID, 
-#                                              y = reorder(Species_grp, pct), 
-#                                              fill = pct)) +
-#   geom_tile(color = "white", linewidth = 0.6) +
-#   geom_text(aes(label = scales::percent(pct, accuracy = 0.1), 
-#                 color = ifelse(pct > 0.45, "white", "black")), 
-#             size = 3.2, show.legend = FALSE) +
-#   scale_color_identity() +
-#   scale_fill_gradient(low = "#F7FCF5", high = "#009E73", 
-#                       labels = scales::percent) +
-#   labs(title = "B. Trees Species Relative Abundance", 
-#        x = NULL, y = "Trees Species", fill = "Abundance") +
-#   theme_classic(base_size = 11) +
-#   theme(axis.text.x = element_text(size = 9.5, lineheight = 0.95), 
-#         axis.line = element_blank(), axis.ticks = element_blank())
-# 
-# p_heatmaps <- patchwork::wrap_plots(grass_heatmap / trees_heatmap)
-# print(p_heatmaps)
-```
-
 
 ```{r}
 #saving grass files
@@ -257,6 +179,7 @@ write_csv(trees_clean, "data/processed/trees_clean.csv")
 
 ```
 
+## Grass
 
 ```{r}
 library(dplyr)
@@ -394,7 +317,7 @@ combined_grass
 
 
 
-### Trees
+## Trees
 
 ```{r}
 
@@ -534,7 +457,7 @@ combined_trees
 ```
 
 
-
+## PCA
 
 ```{r}
 # ==============================================================================
@@ -827,52 +750,3 @@ ggsave("Diagnostics_Trees.png", p_trees_diag_combined, width = 12, height = 10,
        dpi = 300)
 ```
 
-Diagnostics confirmed the validity of our ordination. The broken-stick
-model indicated that only PC1 was statistically meaningful for the grass
-community (82.3% variance vs. 45.7% expected by chance), while PC2
-represented noise. Distance preservation was extremely high (r =
-0.9936), confirming the 2D PCA accurately reflects multidimensional
-community distances. Sampling effort was highly consistent across all
-transects (\~36,000 to 51,000 hits).
-
-## Report
-
-We investigated grass and tree communities across a landscape
-characterized by a grazing gradient (distance from homestead: 600m,
-1200m, 1800m) and varying soil types (Basalt, Vertisol). Because
-distance is perfectly confounded with block and soil type due to
-landscape topology, traditional mixed models were not viable due to
-restricted degrees of freedom (N=6). Therefore, we utilized multivariate
-ordination to analyze community-level shifts.
-
-The question that arises is: How do the taxonomic composition and
-functional palatability of grass and tree communities shift along a
-distance-from-homestead gradient and across differing soil types?
-
-Multivariate analysis using Hellinger-transformed PCA revealed a
-pronounced compositional gradient. For grasses, PC1 explained 82.3% of
-the variance, strongly separating near-homestead sites from distant
-sites. This shift is primarily driven by a decline in species like Hf
-(associated with 600m) and an increase in Cp at 1800m. Tree communities
-also exhibited strong spatial structuring (PC1 = 71.1% variance).
-Palatability proportions visually shifted across the gradient, though
-broken-stick analysis confirmed only PC1 represented true ecological
-signal, while PC2 represented statistical noise. The high correlation (r
-= 0.99) between true community distance and 2D plot distance confirms
-the ordination accurately represents the data.
-
-Based on these findings, we recommend the following for rangeland
-management:
-
-- Targeted Monitoring: Focus conservation efforts on maintaining the
-  distinct grass assemblages found at 1800m, which appear to harbor
-  higher diversity and different palatability profiles than the heavily
-  utilized 600m zone.
-- Soil-Specific Management: Because soil type is tightly coupled with
-  distance in this landscape, grazing management strategies should be
-  tailored specifically to Basalt vs. Vertisol areas to prevent
-  localized degradation.
-- Future Research: Subsequent studies should decouple distance from soil
-  type by establishing transects that cross soil boundaries at the same
-  distance from the homestead to isolate the exact driver of these
-  community shifts.
