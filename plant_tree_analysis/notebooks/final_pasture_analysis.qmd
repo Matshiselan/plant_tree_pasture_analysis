@@ -248,6 +248,17 @@ proportion of unpalatable (up) trees fluctuates.
 
 
 ```{r}
+#saving grass files
+write_csv(grass_clean, "data/processed/grass_clean.csv")
+
+# saving tree file
+write_csv(trees_clean, "data/processed/trees_clean.csv")
+
+
+```
+
+
+```{r}
 library(dplyr)
 library(tidyr)
 library(ggplot2)
@@ -359,7 +370,7 @@ p_heat <- ggplot(heatmap_df, aes(x = Transect_ID, y = Species_grp, fill = pct)) 
                 color = ifelse(pct > 0.45, "white", "black")),
             size = 3.0, show.legend = FALSE) +
   scale_color_identity() +
-  scale_fill_gradient(low = "#F7FCF5", high = "#009E73",
+  scale_fill_gradient(low = "#F4F5F7", high = "#2B3445",
                       labels = percent, name = "Abundance") +
   labs(x = NULL, y = NULL) +
   theme_classic(base_size = 11) +
@@ -500,7 +511,7 @@ p_heat_trees <- ggplot(heatmap_trees_df, aes(x = Transect_ID, y = Species_grp, f
                 color = ifelse(pct > 0.45, "white", "black")),
             size = 3.0, show.legend = FALSE) +
   scale_color_identity() +
-  scale_fill_gradient(low = "#F7FCF5", high = "#009E73",
+  scale_fill_gradient(low ="#F4F5F7", high = "#2B3445",
                       labels = percent, name = "Abundance") +
   labs(x = NULL, y = NULL) +
   theme_classic(base_size = 11) +
